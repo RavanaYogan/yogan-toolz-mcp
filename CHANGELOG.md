@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-10
+
+### Fixed
+- MCP registry name is now `io.github.RavanaYogan/yogan-toolz-mcp`, matching the GitHub owner's
+  exact case, which the registry requires for GitHub sign-in.
+
+### Added
+- `registry.yml` workflow: publishes `server.json` to the official MCP registry after each PyPI
+  release, signed in with GitHub OIDC.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
@@ -19,4 +29,5 @@ All notable changes to this project are documented here. The format follows
 - `openWorldHint` on the three downloaders, the only tools that use the network.
 - `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
 
+[0.1.1]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.0

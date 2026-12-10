@@ -1,6 +1,6 @@
 # YOGAN-Toolz MCP Server: local PDF, image, video and audio tools for Claude, Cursor and AI agents
 
-<!-- mcp-name: io.github.ravanayogan/yogan-toolz-mcp -->
+<!-- mcp-name: io.github.RavanaYogan/yogan-toolz-mcp -->
 
 [![PyPI](https://img.shields.io/pypi/v/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
 [![Python versions](https://img.shields.io/pypi/pyversions/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
