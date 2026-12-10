@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-10
+
+### Added
+
+- MCP server over stdio, `yogan-toolz-mcp`, built on the official MCP Python SDK.
+- 50 tools from YOGAN-Toolz: 15 PDF, 11 image, 10 video, 9 audio, 2 file (ZIP) and 3 social
+  downloaders (Pinterest, Instagram Reels, Instagram posts).
+- Local file paths as input, with the same input checks as the YOGAN-Toolz uploads, including
+  HEIC/HEIF conversion and damaged PDFs for repair.
+- Results written next to the input by default, never overwriting an existing file, and returned
+  as structured output (`output_path`, `page_count`, `file_count`, `details`).
+- Optional folder allowlist through `YOGAN_TOOLZ_MCP_ALLOWED_DIRS`.
+- `openWorldHint` on the three downloaders, the only tools that use the network.
+- `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
+
+[0.1.0]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.0

@@ -1,0 +1,319 @@
+# YOGAN-Toolz MCP Server: local PDF, image, video and audio tools for Claude, Cursor and AI agents
+
+<!-- mcp-name: io.github.ravanayogan/yogan-toolz-mcp -->
+
+[![PyPI](https://img.shields.io/pypi/v/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
+[![Python versions](https://img.shields.io/pypi/pyversions/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
+[![CI](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/RavanaYogan/yogan-toolz-mcp/blob/main/LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20server-blue.svg)](https://modelcontextprotocol.io)
+[![Built on YOGAN-Toolz](https://img.shields.io/badge/Built%20on-YOGAN--Toolz-c62828.svg)](https://github.com/RavanaYogan/YOGAN-Toolz)
+
+**yogan-toolz-mcp** is a free, open-source [Model Context Protocol](https://modelcontextprotocol.io)
+server that gives Claude Desktop, Claude Code, Cursor, VS Code and any other MCP client **50 file
+tools**: merge, split, compress, repair, protect and unlock PDFs, convert PDF to JPG and JPG to PDF,
+resize, compress, convert, crop, upscale and clean up images, remove image backgrounds, turn video
+into GIF, trim, compress, convert and merge videos, cut, merge and fade audio, zip folders, and more.
+
+It is the [YOGAN-Toolz](https://github.com/RavanaYogan/YOGAN-Toolz) toolkit, the same processors that
+power [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app), packaged for AI agents.
+
+## Why use it
+
+- **Local and private.** Every tool runs on your own computer. Your PDFs, photos and videos are never
+  uploaded anywhere. The only exception is the three social downloaders, which you call on purpose.
+- **Free and open source.** MIT licensed. No account, no API key, no watermark, no daily limit.
+- **Agent friendly.** Each tool takes local file paths, writes a new file next to the input, never
+  overwrites anything, and returns a structured result: `output_path`, `page_count`, `file_count`
+  and `details` such as the size before and after.
+- **Every output checked.** Each result is reopened and validated (PDF, image, video, audio or ZIP)
+  before the tool reports success, so an agent never hands you a broken file.
+- **Batteries included.** PDF work uses pypdf, pikepdf (qpdf) and PDFium; images use Pillow,
+  pillow-heif and OpenCV; video and audio use the static ffmpeg binary bundled by imageio-ffmpeg. No
+  system packages to install.
+
+## Install
+
+The quickest way is [uv](https://docs.astral.sh/uv/), which runs the server without a manual install:
+
+```bash
+uvx yogan-toolz-mcp --version
+```
+
+Or install it with pip (Python 3.12 or newer):
+
+```bash
+pip install yogan-toolz-mcp
+yogan-toolz-mcp --help
+```
+
+The server speaks MCP over stdio. You do not run it yourself: your MCP client starts it.
+
+## Configure your MCP client
+
+### Claude Desktop
+
+Open **Settings > Developer > Edit Config**, or edit `claude_desktop_config.json` directly
+(macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows:
+`%APPDATA%\Claude\claude_desktop_config.json`), and add:
+
+```json
+{
+  "mcpServers": {
+    "yogan-toolz": {
+      "command": "uvx",
+      "args": ["yogan-toolz-mcp"]
+    }
+  }
+}
+```
+
+Restart Claude Desktop. If Claude cannot find `uvx`, use its full path (run `which uvx` or
+`where uvx`).
+
+### Claude Code
+
+```bash
+claude mcp add yogan-toolz --scope user -- uvx yogan-toolz-mcp
+```
+
+With a folder allowlist:
+
+```bash
+claude mcp add yogan-toolz --scope user -e YOGAN_TOOLZ_MCP_ALLOWED_DIRS=$HOME/Documents -- uvx yogan-toolz-mcp
+```
+
+### Cursor
+
+Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "yogan-toolz": {
+      "command": "uvx",
+      "args": ["yogan-toolz-mcp"]
+    }
+  }
+}
+```
+
+### VS Code
+
+Add to `.vscode/mcp.json` in your workspace, or run **MCP: Open User Configuration** for all
+workspaces:
+
+```json
+{
+  "servers": {
+    "yogan-toolz": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["yogan-toolz-mcp"]
+    }
+  }
+}
+```
+
+### Any other MCP client
+
+Run `uvx yogan-toolz-mcp` (or `yogan-toolz-mcp` after `pip install`) as a stdio server. Add
+`--log-level DEBUG` for more detail on stderr.
+
+## Tools
+
+All tools take **absolute paths** (`~` is expanded) and accept an optional `output_path`, which may
+be a file name or an existing folder. By default the result is written next to the (first) input.
+An existing file is never overwritten: ` (1)`, ` (2)` and so on is added to the name instead.
+
+### PDF tools (15)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `merge_pdfs` | Combine 2 to 100 PDFs in order | `merged.pdf` |
+| `split_pdf` | Split by page ranges, every page, or every N pages | `{name}_split.pdf` or `.zip` |
+| `remove_pages` | Delete selected pages | `{name}_edited.pdf` |
+| `extract_pages` | Copy selected pages to a new PDF | `{name}_extracted.pdf` |
+| `organize_pdf` | Reorder and drop pages | `{name}_organized.pdf` |
+| `compress_pdf` | Lossless optimisation plus image downsampling | `{name}_compressed.pdf` |
+| `repair_pdf` | Rebuild a damaged PDF with qpdf | `{name}_repaired.pdf` |
+| `rotate_pdf` | Rotate all or selected pages by 90, 180 or 270 | `{name}_rotated.pdf` |
+| `add_page_numbers` | Stamp page numbers at a chosen position | `{name}_numbered.pdf` |
+| `watermark_pdf` | Stamp a text watermark | `{name}_watermarked.pdf` |
+| `crop_pdf` | Trim page margins | `{name}_cropped.pdf` |
+| `protect_pdf` | Encrypt with a password (AES-256) | `{name}_protected.pdf` |
+| `unlock_pdf` | Remove a known password | `{name}_unlocked.pdf` |
+| `pdf_to_image` | Render pages to JPG, PNG or WEBP | `{name}.jpg` or `{name}_images.zip` |
+| `images_to_pdf` | JPG to PDF: put images into one PDF | `images.pdf` |
+
+### Image tools (11)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `resize_image` | Resize to fit or to exact dimensions | `{name}_resized.{ext}` |
+| `compress_image` | Re-encode smaller | `{name}_compressed.{ext}` |
+| `convert_image` | Convert to JPG, PNG, WEBP, TIFF or BMP | `{name}.{format}` |
+| `crop_image` | Cut out a rectangle | `{name}_cropped.{ext}` |
+| `rotate_flip_image` | Rotate and/or mirror | `{name}_rotated.{ext}` |
+| `upscale_image` | Enlarge 2x, 3x or 4x with sharpening | `{name}_upscaled.{ext}` |
+| `remove_background` | Transparent background (GrabCut or colour) | `{name}_cutout.png` |
+| `remove_image_watermark` | Inpaint a logo, stamp or watermark region | `{name}_cleaned.{ext}` |
+| `auto_enhance_image` | Automatic contrast and tone | `{name}_enhanced.{ext}` |
+| `denoise_image` | Reduce grain and noise | `{name}_denoised.{ext}` |
+| `compare_images` | Before and after, side by side | `{left name}_compare.{ext}` |
+
+Image inputs can be JPEG, PNG, WEBP, TIFF, BMP, or iPhone HEIC/HEIF photos, which are converted to
+JPEG in a temporary copy (your original is not touched).
+
+### Video tools (10)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `video_to_gif` | Animated GIF with palette, loop, reverse and boomerang | `{name}.gif` |
+| `trim_video` | Keep one part | `{name}_trimmed.mp4` |
+| `compress_video` | H.264 at a chosen quality, optional downscale | `{name}_compressed.mp4` |
+| `convert_video` | MP4, MOV, MKV, WEBM or AVI | `{name}.{format}` |
+| `extract_audio` | Sound track to MP3, WAV, AAC or M4A | `{name}.{format}` |
+| `merge_videos` | Join 2 to 20 clips | `merged.mp4` |
+| `rotate_video` | Rotate 90, 180 or 270 | `{name}_rotated.mp4` |
+| `crop_video` | Cut out a rectangle | `{name}_cropped.mp4` |
+| `reverse_video` | Play backwards (clips up to 20 s) | `{name}_reversed.mp4` |
+| `change_video_speed` | 0.25x to 4x, sound included | `{name}_speed.mp4` |
+
+### Audio tools (9)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `cut_audio` | MP3 cutter: keep one part | `{name}_cut.{ext}` |
+| `split_audio` | Equal parts or fixed-length pieces | `{name}_parts.zip` |
+| `merge_audio` | Join 2 to 20 tracks | `merged.{format}` |
+| `change_audio_volume` | 10% to 400% | `{name}_volume.{ext}` |
+| `fade_audio` | Fade in and out | `{name}_faded.{ext}` |
+| `change_audio_speed` | 0.25x to 4x, same pitch | `{name}_{factor}x.{ext}` |
+| `images_audio_to_video` | Slideshow MP4 from images and a track | `slideshow.mp4` |
+| `replace_video_audio` | Swap a video's sound track | `{name}_new_audio.mp4` |
+| `add_audio_to_video` | Mix audio into a video's sound | `{name}_with_audio.mp4` |
+
+Audio inputs can be MP3, WAV, M4A, AAC, FLAC, OGG or any video with sound.
+
+### File tools (2)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `folder_to_zip` | Zip a folder with its subfolders | `{folder}.zip` |
+| `files_to_zip` | Zip a list of files | `{name}.zip` or `files.zip` |
+
+### Social downloaders (3, use the network)
+
+| Tool | What it does | Default output |
+| --- | --- | --- |
+| `download_pinterest` | Public Pinterest video or photo pin | `~/Downloads/{title}.mp4` or `.jpg` |
+| `download_instagram_reel` | Public Instagram Reel | `~/Downloads/{title}.mp4` |
+| `download_instagram_post` | Every photo and video of a public post | `~/Downloads/{caption}.jpg`, `.mp4` or `.zip` |
+
+## Privacy
+
+Every tool except the three social downloaders is **fully offline**: it reads your file, processes
+it on your machine and writes the result to your disk. Nothing is sent anywhere.
+
+`download_pinterest`, `download_instagram_reel` and `download_instagram_post` are the **only tools
+that use the network**. They fetch public posts with [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+accept only the platform's own hosts (so they cannot be pointed at arbitrary URLs), read no cookies
+and no login, and carry the MCP `openWorldHint` annotation so clients can tell them apart. Only save
+content you own or have permission to keep.
+
+Logs go to stderr only, and file names in them are reduced to a short digest.
+
+## Restrict file access (allowlist)
+
+By default the server can read and write any file your user account can, which is what you want for
+a personal assistant. To limit it, set `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` to one or more folders,
+separated by `:` on macOS and Linux or `;` on Windows:
+
+```json
+{
+  "mcpServers": {
+    "yogan-toolz": {
+      "command": "uvx",
+      "args": ["yogan-toolz-mcp"],
+      "env": {
+        "YOGAN_TOOLZ_MCP_ALLOWED_DIRS": "/Users/me/Documents:/Users/me/Downloads"
+      }
+    }
+  }
+}
+```
+
+When it is set, every input and every output must resolve (after following symlinks) inside one of
+those folders, or the call is refused with a clear error. When it is unset or empty, there is no
+restriction. The downloaders save to `~/Downloads` by default, so include it, or pass an allowed
+`output_path`.
+
+## Development and testing
+
+```bash
+git clone https://github.com/RavanaYogan/yogan-toolz-mcp.git
+cd yogan-toolz-mcp
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+```
+
+The tests call every offline tool end to end through a real MCP client session (the SDK's
+in-memory transport) on PDFs, images, audio and video generated during the run. The downloaders are
+tested with yt-dlp mocked, and a guard fails any test that opens an internet socket. On Linux you can
+also run the suite with networking switched off: `unshare -rn .venv/bin/python -m pytest`.
+
+Try the server interactively with the MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector uv run yogan-toolz-mcp
+```
+
+### Where the tools come from
+
+`src/yogan_toolz_mcp/core/` is a copy of the YOGAN-Toolz backend processors and the services they
+use, with only the `app.` imports rewritten. Two small shims (`core/config.py` and
+`core/services/workspace_service.py`) stand in for the web-only modules they read. To pull in
+upstream changes:
+
+```bash
+git clone https://github.com/RavanaYogan/YOGAN-Toolz.git /tmp/YOGAN-Toolz
+uv run python scripts/sync_core.py /tmp/YOGAN-Toolz
+git diff src/yogan_toolz_mcp/core
+```
+
+## FAQ
+
+**Does it upload my files?** No. All tools except the three social downloaders work offline, on
+your computer.
+
+**Do I need ffmpeg, qpdf or ImageMagick installed?** No. ffmpeg comes with imageio-ffmpeg, qpdf with
+pikepdf and PDFium with pypdfium2.
+
+**Why must paths be absolute?** The server's working directory is whatever your MCP client chose, so
+a relative path would be ambiguous. `~/file.pdf` works.
+
+**Will it overwrite my files?** Never. Results get a new name, and a taken name gets ` (1)`, ` (2)`
+and so on. Inputs are only read.
+
+**Does it do OCR or AI upscaling?** Not in this version. Upscaling is classic Lanczos resampling with
+sharpening.
+
+**Can it unlock a PDF without the password?** No. `unlock_pdf` removes a password you already know.
+
+**Which Python versions?** Python 3.12 and newer.
+
+## Author and license
+
+Built by [Malan Amirtha Yogan](https://ravanayogan.github.io/).
+
+Based on [YOGAN-Toolz](https://github.com/RavanaYogan/YOGAN-Toolz) by
+[Ravana Yogan](https://github.com/RavanaYogan), MIT License. Try the web version at
+[yogan-toolz.vercel.app](https://yogan-toolz.vercel.app).
+
+Released under the [MIT License](https://github.com/RavanaYogan/yogan-toolz-mcp/blob/main/LICENSE).
+Third-party components keep their own licenses. The video and audio tools run the static ffmpeg
+binary shipped by `imageio-ffmpeg` (a GPL-3.0 build) as a separate program; it is not linked into
+this code.
