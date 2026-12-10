@@ -256,4 +256,4 @@ def test_readme_documents_every_tool():
     readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
     for spec in all_tool_specs():
         assert f"| `{spec.name}` |" in readme, spec.name
-    assert "<!-- mcp-name: io.github.ravanayogan/yogan-toolz-mcp -->" in readme
+    assert "<!-- mcp-name: io.github.RavanaYogan/yogan-toolz-mcp -->" in readme
