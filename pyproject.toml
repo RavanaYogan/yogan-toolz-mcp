@@ -1,6 +1,6 @@
 [project]
 name = "yogan-toolz-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server with 50 local PDF, image, video and audio tools from YOGAN-Toolz for Claude, Cursor, VS Code and AI agents."
 readme = "README.md"
 license = "MIT"

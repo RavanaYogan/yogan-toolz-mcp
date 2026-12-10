@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.ravanayogan/yogan-toolz-mcp",
+  "name": "io.github.RavanaYogan/yogan-toolz-mcp",
   "title": "YOGAN-Toolz",
   "description": "50 local PDF, image, video and audio tools: merge, compress, convert, edit. Files stay on your PC.",
   "repository": {
@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/RavanaYogan/yogan-toolz-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "yogan-toolz-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
