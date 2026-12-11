@@ -8,7 +8,7 @@ import sys
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from yogan_toolz_mcp import __version__
+from yogan_toolz_mcp import __version__, log_privacy
 from yogan_toolz_mcp.paths import ALLOWED_DIRS_ENV, allowed_directories
 from yogan_toolz_mcp.registry import ToolRegistry, ToolSpec
 from yogan_toolz_mcp.tools import (
@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         force=True,
     )
+    log_privacy.install(arguments.log_level)
     directories = allowed_directories()
     if directories is None:
         logger.info("No %s set: tools can read and write anything this user can", ALLOWED_DIRS_ENV)
