@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-11
+
+### Fixed
+- File paths no longer reach the stderr log: the MCP SDK's tool-failure line keeps only the tool
+  name, and tracebacks are replaced by the exception class. `--log-level DEBUG` keeps full detail.
+  The client still receives the full error.
+
+### Changed
+- `crop_pdf`, `resize_image` and `rotate_flip_image` descriptions say which option must be set.
+
 ## [0.1.2] - 2026-12-11
 
 ### Changed
@@ -36,6 +46,7 @@ All notable changes to this project are documented here. The format follows
 - `openWorldHint` on the three downloaders, the only tools that use the network.
 - `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
 
+[0.1.3]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.3
 [0.1.2]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.2
 [0.1.1]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.0
