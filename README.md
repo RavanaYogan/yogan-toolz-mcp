@@ -238,7 +238,9 @@ accept only the platform's own hosts (so they cannot be pointed at arbitrary URL
 and no login, and carry the MCP `openWorldHint` annotation so clients can tell them apart. Only save
 content you own or have permission to keep.
 
-Logs go to stderr only, and file names in them are reduced to a short digest.
+Logs go to stderr only, and file names in them are reduced to a short digest. Error text and
+tracebacks, which can contain file paths, are kept out of the log and sent only to the client.
+`--log-level DEBUG` adds them back for troubleshooting.
 
 ## Restrict file access (allowlist)
 

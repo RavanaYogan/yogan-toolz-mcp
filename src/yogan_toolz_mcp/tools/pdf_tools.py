@@ -332,7 +332,8 @@ def watermark_pdf(
     name="crop_pdf",
     title="Crop PDF",
     description=(
-        "Trim margins, given in points, from every page or the selected pages. Writes {name}_cropped.pdf."
+        "Trim margins, given in points, from every page or the selected pages. Set at least one of "
+        "left, top, right or bottom above 0. Writes {name}_cropped.pdf."
     ),
 )
 def crop_pdf(

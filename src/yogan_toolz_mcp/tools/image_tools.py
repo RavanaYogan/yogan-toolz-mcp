@@ -43,7 +43,8 @@ RegionHeight = Annotated[int, Field(gt=0, description="Region height in pixels."
     name="resize_image",
     title="Resize image",
     description=(
-        "Resize an image. mode='fit' keeps the aspect ratio within width and/or height; "
+        "Resize an image to a width, a height, or both (at least one is required). mode='fit' "
+        "keeps the aspect ratio within them; "
         "mode='exact' forces both (both required). Output is capped at 80 megapixels. "
         "Keeps the input format and writes {name}_resized.{ext}."
     ),
@@ -168,7 +169,8 @@ def crop_image(
     title="Rotate and flip image",
     description=(
         "Rotate an image clockwise by 0, 90, 180 or 270 degrees and/or flip it horizontally or "
-        "vertically. Keeps the input format and writes {name}_rotated.{ext}."
+        "vertically. Set a non-zero angle, a flip, or both. Keeps the input format and writes "
+        "{name}_rotated.{ext}."
     ),
 )
 def rotate_flip_image(
