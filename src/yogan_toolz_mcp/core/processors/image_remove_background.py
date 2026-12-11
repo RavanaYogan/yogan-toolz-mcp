@@ -32,6 +32,10 @@ GRABCUT_ITERATIONS = 5
 BORDER_FRACTION = 0.05
 #: GrabCut needs room for a border seed and an interior seed.
 MIN_GRABCUT_SIDE = 32
+#: Larger photos are segmented on a scaled-down copy and the mask scaled back
+#: up. GrabCut's time and memory grow with every pixel: a 24 MP photo took two
+#: minutes and several GB at full size, for edges no sharper than this gives.
+GRABCUT_MAX_PIXELS = 2_000_000
 
 
 class ImageRemoveBackgroundProcessor(PDFProcessor):
@@ -109,10 +113,20 @@ class ImageRemoveBackgroundProcessor(PDFProcessor):
         mask[:, :margin_x] = cv2.GC_BGD
         mask[:, -margin_x:] = cv2.GC_BGD
 
+        scale = min(1.0, (GRABCUT_MAX_PIXELS / (height * width)) ** 0.5)
+        work_array = array
+        if scale < 1.0:
+            work_size = (
+                max(int(width * scale), MIN_GRABCUT_SIDE),
+                max(int(height * scale), MIN_GRABCUT_SIDE),
+            )
+            work_array = cv2.resize(array, work_size, interpolation=cv2.INTER_AREA)
+            mask = cv2.resize(mask, work_size, interpolation=cv2.INTER_NEAREST)
+
         background_model = np.zeros((1, 65), np.float64)
         foreground_model = np.zeros((1, 65), np.float64)
         cv2.grabCut(
-            array,
+            work_array,
             mask,
             None,
             background_model,
@@ -122,7 +136,13 @@ class ImageRemoveBackgroundProcessor(PDFProcessor):
         )
 
         keep = (mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD)
-        return np.where(keep, 255, 0).astype(np.uint8)
+        alpha = np.where(keep, 255, 0).astype(np.uint8)
+        if scale < 1.0:
+            # Linear upsampling then a threshold gives a smooth outline rather
+            # than the staircase a nearest-neighbour enlargement would leave.
+            alpha = cv2.resize(alpha, (width, height), interpolation=cv2.INTER_LINEAR)
+            alpha = np.where(alpha >= 128, 255, 0).astype(np.uint8)
+        return alpha
 
     def _colour_mask(self, array, tolerance: int, background_colour: str | None):
         """Cut every pixel within `tolerance` of the background colour.

@@ -58,12 +58,21 @@ def load(path: Path) -> Image.Image:
     Image.Image
         The decoded image. The caller owns it and must close it.
     """
-    with Image.open(path) as opened:
-        opened.load()
-        rotated = ImageOps.exif_transpose(opened)
-        # exif_transpose returns the same object when there is nothing to do,
-        # which would be closed on leaving this block.
-        return rotated.copy() if rotated is opened else rotated
+    try:
+        with Image.open(path) as opened:
+            opened.load()
+            rotated = ImageOps.exif_transpose(opened)
+            # exif_transpose returns the same object when there is nothing to do,
+            # which would be closed on leaving this block.
+            return rotated.copy() if rotated is opened else rotated
+    except FileNotFoundError:
+        raise
+    except (OSError, SyntaxError, ValueError) as exc:
+        # A truncated or damaged file passes the upload check, which only reads
+        # the header, and fails here when the pixels are decoded.
+        raise ValidationError(
+            "Image is damaged or incomplete and could not be read."
+        ) from exc
 
 
 def is_heif(path: Path) -> bool:
