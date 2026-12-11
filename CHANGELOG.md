@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-11
+
+### Changed
+- README: a "What you can ask" section with example prompts and a "Where to find it" section
+  linking PyPI, the MCP Registry, the web version and the project page.
+- More PyPI keywords for PDF, image, video and audio tasks.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed
@@ -29,5 +36,6 @@ All notable changes to this project are documented here. The format follows
 - `openWorldHint` on the three downloaders, the only tools that use the network.
 - `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
 
+[0.1.2]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.2
 [0.1.1]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.0
