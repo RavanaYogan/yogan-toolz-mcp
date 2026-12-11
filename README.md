@@ -18,6 +18,22 @@ into GIF, trim, compress, convert and merge videos, cut, merge and fade audio, z
 It is the [YOGAN-Toolz](https://github.com/RavanaYogan/YOGAN-Toolz) toolkit, the same processors that
 power [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app), packaged for AI agents.
 
+## What you can ask
+
+Once it is connected, just ask your AI assistant in plain words. For example:
+
+- "Merge these three PDFs into one and compress it under 5 MB."
+- "Convert `~/Downloads/report.pdf` to JPG images, one per page."
+- "Put every photo in `~/Pictures/receipts` into one PDF."
+- "Remove the background from `logo.png`."
+- "Upscale this photo 4x and reduce the noise."
+- "Turn the first 10 seconds of `clip.mp4` into a looping GIF."
+- "Compress this video for WhatsApp and extract the audio as MP3."
+- "Cut the first 30 seconds out of this song and fade it out."
+- "Password-protect `contract.pdf`."
+
+The assistant picks the right tool, runs it on your computer and tells you where the new file is.
+
 ## Why use it
 
 - **Local and private.** Every tool runs on your own computer. Your PDFs, photos and videos are never
@@ -283,6 +299,14 @@ git clone https://github.com/RavanaYogan/YOGAN-Toolz.git /tmp/YOGAN-Toolz
 uv run python scripts/sync_core.py /tmp/YOGAN-Toolz
 git diff src/yogan_toolz_mcp/core
 ```
+
+## Where to find it
+
+- **PyPI:** [pypi.org/project/yogan-toolz-mcp](https://pypi.org/project/yogan-toolz-mcp/)
+- **Official MCP Registry:** `io.github.RavanaYogan/yogan-toolz-mcp`
+  ([registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io/v0/servers?search=yogan-toolz-mcp))
+- **Web version:** [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app), the same tools in the browser
+- **Project page:** [ravanayogan.github.io/projects](https://ravanayogan.github.io/projects/#yogan-toolz-mcp)
 
 ## FAQ
 
