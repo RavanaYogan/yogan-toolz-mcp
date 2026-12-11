@@ -1,7 +1,7 @@
 """End-to-end tests for the image tools, called through an MCP client session."""
 
 import pytest
-from helpers import image_size, output_of
+from helpers import error_text, image_size, output_of
 from PIL import Image
 
 pytestmark = pytest.mark.anyio
@@ -12,6 +12,15 @@ async def test_resize_image(call_tool, workspace):
     written = output_of(await call_tool("resize_image", {"input_path": str(source), "width": 160}))
     assert written.name == "photo_resized.jpg"
     assert image_size(written) == (160, 120)
+
+
+async def test_truncated_image_is_a_clean_tool_error(call_tool, workspace):
+    source = workspace("jpeg")
+    source.write_bytes(source.read_bytes()[: source.stat().st_size // 3])
+    result = await call_tool("resize_image", {"input_path": str(source), "width": 160})
+    assert result.is_error
+    assert "damaged or incomplete" in error_text(result)
+    assert "Unexpected failure" not in error_text(result)
 
 
 async def test_compress_image_png_becomes_jpeg(call_tool, workspace):

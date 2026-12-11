@@ -16,7 +16,7 @@ processors take passwords as arguments and none of them reach a logger.
 import logging
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +41,8 @@ class Outcome:
     expect_encrypted: bool = False
     #: Tool-specific facts for the API response (e.g. compression sizes).
     details: dict[str, Any] = field(default_factory=dict)
+    #: Text the tool read from the file, as Markdown, e.g. OCR PDF's recognised text.
+    text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class ProcessorResult:
     page_count: int | None = None
     file_count: int | None = None
     details: dict[str, Any] = field(default_factory=dict)
+    text: str | None = None
 
 
 class PDFProcessor(ABC):
@@ -104,6 +107,8 @@ class PDFProcessor(ABC):
                 result = ProcessorResult(
                     output_path=output_path, details=outcome.details
                 )
+            if outcome.text is not None:
+                result = replace(result, text=outcome.text)
         except Exception as exc:
             logger.exception(
                 "%s failed",

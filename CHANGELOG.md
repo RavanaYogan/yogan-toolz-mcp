@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-11
+
+### Fixed
+- `remove_background` segments photos over 2 MP on a scaled-down copy and scales the mask back up:
+  a 24 MP photo drops from 37 s and 4.9 GB to 9.5 s and 0.62 GB, with the same cutout (99.75% IoU).
+- A truncated or damaged image now returns a clean tool error ("Image is damaged or incomplete
+  and could not be read.") instead of an unexpected `OSError`.
+
 ## [0.1.3] - 2026-12-11
 
 ### Fixed
@@ -46,6 +54,7 @@ All notable changes to this project are documented here. The format follows
 - `openWorldHint` on the three downloaders, the only tools that use the network.
 - `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
 
+[0.1.4]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.4
 [0.1.3]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.3
 [0.1.2]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.2
 [0.1.1]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.1
