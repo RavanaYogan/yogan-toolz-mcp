@@ -32,6 +32,15 @@ keywords = [
     "local",
     "privacy",
     "yogan-toolz",
+    "mcp-tools",
+    "agent-tools",
+    "file-conversion",
+    "pdf-to-jpg",
+    "jpg-to-pdf",
+    "remove-background",
+    "image-upscaler",
+    "video-compressor",
+    "mp3-cutter",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
