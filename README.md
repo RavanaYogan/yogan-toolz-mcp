@@ -1,13 +1,21 @@
-# YOGAN-Toolz MCP Server: local PDF, image, video and audio tools for Claude, Cursor and AI agents
+<p align="center">
+  <img src="https://raw.githubusercontent.com/RavanaYogan/yogan-toolz/main/frontend/public/brand/yogan-toolz-mark.png" alt="YOGAN-Toolz logo" width="96">
+</p>
+
+# YOGAN-Toolz MCP Server: 50 local PDF, image, video and audio tools for any MCP client
 
 <!-- mcp-name: io.github.RavanaYogan/yogan-toolz-mcp -->
 
+**A free, private, local MCP server: let any AI agent merge, compress and convert
+PDFs, edit images, trim videos and cut audio on your own computer, with no uploads.**
+
 [![PyPI](https://img.shields.io/pypi/v/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
 [![Python versions](https://img.shields.io/pypi/pyversions/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
-[![CI](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/RavanaYogan/yogan-toolz-mcp/blob/main/LICENSE)
-[![MCP](https://img.shields.io/badge/MCP-stdio%20server-blue.svg)](https://modelcontextprotocol.io)
-[![Built on YOGAN-Toolz](https://img.shields.io/badge/Built%20on-YOGAN--Toolz-c62828.svg)](https://github.com/RavanaYogan/YOGAN-Toolz)
+[![CI](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RavanaYogan/yogan-toolz-mcp/actions/workflows/ci.yml)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-yogan--toolz--mcp-blue.svg)](https://registry.modelcontextprotocol.io/v0/servers?search=yogan-toolz-mcp)
+[![GitHub stars](https://img.shields.io/github/stars/RavanaYogan/yogan-toolz-mcp?style=social)](https://github.com/RavanaYogan/yogan-toolz-mcp/stargazers)
+[![Built on YOGAN-Toolz](https://img.shields.io/badge/Built%20on-YOGAN--Toolz-c62828.svg)](https://github.com/RavanaYogan/yogan-toolz)
 
 **yogan-toolz-mcp** is a free, open-source [Model Context Protocol](https://modelcontextprotocol.io)
 server that gives Claude Desktop, Claude Code, Cursor, VS Code and any other MCP client **50 file
@@ -15,8 +23,10 @@ tools**: merge, split, compress, repair, protect and unlock PDFs, convert PDF to
 resize, compress, convert, crop, upscale and clean up images, remove image backgrounds, turn video
 into GIF, trim, compress, convert and merge videos, cut, merge and fade audio, zip folders, and more.
 
-It is the [YOGAN-Toolz](https://github.com/RavanaYogan/YOGAN-Toolz) toolkit, the same processors that
+It is the [YOGAN-Toolz](https://github.com/RavanaYogan/yogan-toolz) toolkit, the same processors that
 power [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app), packaged for AI agents.
+
+**Quick start:** see [Configure your MCP client](#configure-your-mcp-client).
 
 ## What you can ask
 
@@ -297,8 +307,8 @@ use, with only the `app.` imports rewritten. Two small shims (`core/config.py` a
 upstream changes:
 
 ```bash
-git clone https://github.com/RavanaYogan/YOGAN-Toolz.git /tmp/YOGAN-Toolz
-uv run python scripts/sync_core.py /tmp/YOGAN-Toolz
+git clone https://github.com/RavanaYogan/yogan-toolz.git /tmp/yogan-toolz
+uv run python scripts/sync_core.py /tmp/yogan-toolz
 git diff src/yogan_toolz_mcp/core
 ```
 
@@ -331,11 +341,18 @@ sharpening.
 
 **Which Python versions?** Python 3.12 and newer.
 
+## Support the project
+
+If yogan-toolz-mcp saves you a trip to an online converter, please
+[star it on GitHub](https://github.com/RavanaYogan/yogan-toolz-mcp) so other people can find it, and
+[follow @RavanaYogan](https://github.com/RavanaYogan) for new tools. Bug reports and tool ideas are
+welcome in [Issues](https://github.com/RavanaYogan/yogan-toolz-mcp/issues).
+
 ## Author and license
 
 Built by [Malan Amirtha Yogan](https://ravanayogan.github.io/).
 
-Based on [YOGAN-Toolz](https://github.com/RavanaYogan/YOGAN-Toolz) by
+Based on [YOGAN-Toolz](https://github.com/RavanaYogan/yogan-toolz) by
 [Ravana Yogan](https://github.com/RavanaYogan), MIT License. Try the web version at
 [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app).
 
@@ -343,3 +360,14 @@ Released under the [MIT License](https://github.com/RavanaYogan/yogan-toolz-mcp/
 Third-party components keep their own licenses. The video and audio tools run the static ffmpeg
 binary shipped by `imageio-ffmpeg` (a GPL-3.0 build) as a separate program; it is not linked into
 this code.
+
+## More from Ravana Yogan
+
+- [YOGAN-Toolz](https://github.com/RavanaYogan/yogan-toolz) - the web app these tools come from, live at
+  [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app)
+- [Notch Island for Linux](https://github.com/RavanaYogan/notch-island) - Dynamic Island-style notch for GNOME
+- [Notch Island for Windows](https://github.com/RavanaYogan/notch-island-windows) - the same notch for Windows 10 and 11
+- [AI Email Assistant](https://github.com/RavanaYogan/email-assistant-summarizer) - CrewAI agents that triage Gmail and draft replies
+- [Kumbha](https://github.com/RavanaYogan/kumbha) - offline voice assistant for Windows
+- [Nyabagam](https://github.com/RavanaYogan/nyabagam) - local-first diary that answers questions about your past
+- Portfolio: [ravanayogan.github.io](https://ravanayogan.github.io/)
