@@ -2,11 +2,11 @@
   <img src="https://raw.githubusercontent.com/RavanaYogan/yogan-toolz/main/frontend/public/brand/yogan-toolz-mark.png" alt="YOGAN-Toolz logo" width="96">
 </p>
 
-# YOGAN-Toolz MCP Server: 50 local PDF, image, video and audio tools for Claude Desktop, Claude Code and Cursor
+# YOGAN-Toolz MCP Server: 50 local PDF, image, video and audio tools for any MCP client
 
 <!-- mcp-name: io.github.RavanaYogan/yogan-toolz-mcp -->
 
-**A free, private, local MCP server: let Claude, Cursor or any AI agent merge, compress and convert
+**A free, private, local MCP server: let any AI agent merge, compress and convert
 PDFs, edit images, trim videos and cut audio on your own computer, with no uploads.**
 
 [![PyPI](https://img.shields.io/pypi/v/yogan-toolz-mcp.svg)](https://pypi.org/project/yogan-toolz-mcp/)
@@ -26,13 +26,7 @@ into GIF, trim, compress, convert and merge videos, cut, merge and fade audio, z
 It is the [YOGAN-Toolz](https://github.com/RavanaYogan/yogan-toolz) toolkit, the same processors that
 power [yogan-toolz.vercel.app](https://yogan-toolz.vercel.app), packaged for AI agents.
 
-**Quick start (Claude Code):**
-
-```bash
-claude mcp add yogan-toolz --scope user -- uvx yogan-toolz-mcp
-```
-
-Other clients: see [Configure your MCP client](#configure-your-mcp-client).
+**Quick start:** see [Configure your MCP client](#configure-your-mcp-client).
 
 ## What you can ask
 
