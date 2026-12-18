@@ -1,6 +1,6 @@
 """Re-copy the reused YOGAN-Toolz backend modules into src/yogan_toolz_mcp/core.
 
-Usage: python scripts/sync_core.py /path/to/YOGAN-Toolz
+Usage: python scripts/sync_core.py /path/to/yogan-toolz
 Upstream drift then shows up as a plain `git diff` of the core package.
 """
 
