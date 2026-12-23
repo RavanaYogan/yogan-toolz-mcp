@@ -154,9 +154,10 @@ def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def clear_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test without an allowlist, whatever the developer's shell has set."""
+def clear_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with the default limits, whatever the developer's shell has set."""
     monkeypatch.delenv("YOGAN_TOOLZ_MCP_ALLOWED_DIRS", raising=False)
+    monkeypatch.delenv("YOGAN_TOOLZ_MCP_MAX_ZIP_MB", raising=False)
 
 
 @pytest.fixture

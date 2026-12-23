@@ -30,7 +30,8 @@ INSTRUCTIONS = (
     "returns its output_path; it never overwrites, adding ' (1)', ' (2)' to a taken name. Every "
     "output is reopened and validated before success is reported. All tools run offline except "
     "download_pinterest, download_instagram_reel and download_instagram_post, which fetch public "
-    f"posts over the network. If {ALLOWED_DIRS_ENV} is set, only paths inside those folders work."
+    "posts over the network. Paths work only in the home folder, not in its hidden or app data "
+    f"folders, and in the temp folder; if {ALLOWED_DIRS_ENV} is set, only inside the folders it lists."
 )
 
 REGISTRIES: tuple[ToolRegistry, ...] = (
@@ -81,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="yogan-toolz-mcp",
         description=(
             "MCP server exposing the YOGAN-Toolz PDF, image, video and audio tools over stdio. "
-            f"Set {ALLOWED_DIRS_ENV} (separated by '{os.pathsep}') to restrict file access."
+            "By default they reach only your home folder, not its hidden folders, and the temp folder. "
+            f"Set {ALLOWED_DIRS_ENV} (separated by '{os.pathsep}') to choose the folders yourself."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -102,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     log_privacy.install(arguments.log_level)
     directories = allowed_directories()
     if directories is None:
-        logger.info("No %s set: tools can read and write anything this user can", ALLOWED_DIRS_ENV)
+        logger.info("No %s set: file access limited to the home and temp folders", ALLOWED_DIRS_ENV)
     else:
         logger.info("File access limited to %d allowed folder(s)", len(directories))
     build_server().run("stdio")
