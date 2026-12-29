@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Behaviour change: the tools no longer reach every file by default.** When
+  `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` is unset or empty, they can read and write only in your home folder
+  and the system temp folder. Entries directly in the home folder that start with a dot (such as
+  `~/.ssh` and `~/.config`), `~/Library` on macOS and `~/AppData` on Windows are refused, also when they
+  are symlinks to a visible folder. Other drives and symlinks to them are refused too.
+  To undo it, set `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` to `/` (on Windows, to the drive roots, such as
+  `C:\;D:\`), or list just the folders you need. Setups that already set it work as before, except for
+  the next three entries.
+- **Behaviour change: the video and audio tools always refuse playlists, manifests and scripts** (HLS,
+  DASH, ffconcat and AviSynth), because ffmpeg then reads the files they name, which could be anywhere.
+- **Behaviour change: `folder_to_zip` leaves out symlinks to files outside the allowed folders**, such as
+  `.venv/bin/python3` in a Python project, and says so in its result. With
+  `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` set, it used to refuse the whole folder.
+- **Behaviour change: `folder_to_zip` and `files_to_zip` refuse more than 2 GB of files or more than
+  20,000 files**, before anything is written. To change the size limit, set
+  `YOGAN_TOOLZ_MCP_MAX_ZIP_MB` to a whole number of MB. The number of files is fixed.
+
+### Fixed
+- A file whose name ffmpeg takes as a pattern, such as `frame%d.png`, is now read itself. Before, ffmpeg
+  read `frame1.png`, `frame2.png` and so on instead, even when those were symlinks to refused files.
+
 ## [0.1.4] - 2026-12-11
 
 ### Fixed

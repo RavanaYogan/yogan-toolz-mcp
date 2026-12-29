@@ -22,9 +22,15 @@
       "environmentVariables": [
         {
           "name": "YOGAN_TOOLZ_MCP_ALLOWED_DIRS",
-          "description": "Optional. Folders the tools may read and write, separated by ':' (';' on Windows). Unset allows any path the user can access.",
+          "description": "Optional. Folders the tools may read and write, separated by ':' (';' on Windows). Unset allows the home folder, without its hidden and app data folders, and the temp folder. Set to / for no limit.",
           "isRequired": false,
           "format": "string"
+        },
+        {
+          "name": "YOGAN_TOOLZ_MCP_MAX_ZIP_MB",
+          "description": "Optional. Most MB of files folder_to_zip and files_to_zip take per ZIP. Default 2048.",
+          "isRequired": false,
+          "format": "number"
         }
       ]
     }
