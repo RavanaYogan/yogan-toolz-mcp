@@ -6,10 +6,12 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
-    """Settings read by logging_config. Filenames stay redacted to a digest in logs."""
+    """Filenames stay redacted to a digest in logs. The Pinterest relay belongs to the website only."""
 
     log_filenames: bool = False
     audit_log_file: Path | None = None
+    pinterest_relay_url: str | None = None
+    pinterest_relay_secret: None = None
 
 
 settings = Settings()

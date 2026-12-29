@@ -5,8 +5,8 @@ every operation with structured logging and mandatory output validation, so no
 processor can report success on a file it has not proven readable.
 
 The output suffix picks the validator: `.zip` is checked as an archive, `.pdf`
-as a PDF, and anything else as an image. Whatever a processor writes, something
-reopens it before the user is told it worked.
+as a PDF, `.pptx` as a presentation, and anything else as an image. Whatever a
+processor writes, something reopens it before the user is told it worked.
 
 Every run emits an audit record — tool.started, then tool.completed or
 tool.failed — carrying the operation, outcome and duration. Never a password:
@@ -33,7 +33,7 @@ AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac"}
 class Outcome:
     """What `_run` promises about the file it just wrote."""
 
-    #: Page count the output PDF must have. None skips the check.
+    #: Page count the output PDF (or slide count the presentation) must have. None skips the check.
     expected_pages: int | None = None
     #: Entry count the output ZIP must have. None skips the check.
     expected_files: int | None = None
@@ -90,6 +90,15 @@ class PDFProcessor(ABC):
                 result = ProcessorResult(
                     output_path=output_path,
                     page_count=info.page_count,
+                    details=outcome.details,
+                )
+            elif output_path.suffix == ".pptx":
+                presentation = validation_service.validate_presentation_output(
+                    output_path, outcome.expected_pages
+                )
+                result = ProcessorResult(
+                    output_path=output_path,
+                    page_count=presentation.slide_count,
                     details=outcome.details,
                 )
             elif output_path.suffix in VIDEO_SUFFIXES:

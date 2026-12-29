@@ -185,8 +185,9 @@ def extract_audio(
     name="merge_videos",
     title="Merge videos",
     description=(
-        "Join 2 to 20 videos end to end, in the order given. Every clip is fitted to the first "
-        "clip's frame size and silent clips get silence. Writes merged.mp4 next to the first video."
+        "Join 2 to 20 videos end to end, in the order given. Clips of the same format are joined "
+        "without losing quality. Others are fitted to the largest clip's frame size, and silent clips "
+        "get silence. Writes merged.mp4 next to the first video."
     ),
 )
 def merge_videos(
