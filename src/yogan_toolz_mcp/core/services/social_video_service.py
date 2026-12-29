@@ -6,31 +6,72 @@ top of that, yt-dlp is limited to the one extractor for the platform, so a
 redirect or an unexpected page can never fall through to the generic extractor
 and fetch an arbitrary address.
 
-There is no quality ladder. Both platforms serve a handful of renditions of a
-single upload, so the download takes the best one, joins its video and audio,
-and reports the resolution that actually came out.
+Nothing is re-encoded. Both platforms serve a handful of renditions of a single
+upload. The download takes the best one from Pinterest and a smaller one from
+Instagram, joins its video and audio, and reports the resolution that came out.
+
+Instagram also serves finished files that any site may fetch. The lookup passes
+their addresses on, and the browser then saves the post without this server in
+between. Pinterest's servers do not allow that, so its videos can go through a
+relay instead: see cloudflare/pinterest-relay.js.
 """
 
 import base64
+import hmac
 import http.client
+import io
 import logging
 import re
-from dataclasses import dataclass
+import struct
+import threading
+import time
+import urllib.request
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
+from PIL import Image, UnidentifiedImageError
+
+from yogan_toolz_mcp.core.config import settings
 from yogan_toolz_mcp.core.services.validation_service import ValidationError
 
 logger = logging.getLogger(__name__)
 
-#: Refuse a download whose estimated size exceeds this, so one huge upload
-#: cannot fill the workspace before anyone notices.
-MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
+#: A download is stopped at this size, counted over all its files as they arrive, so
+#: one huge video cannot fill the disk.
+MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
+#: How long yt-dlp may work on one lookup, and on one download.
+LOOKUP_SECONDS = 60
+DOWNLOAD_SECONDS = 300
 #: A preview thumbnail past this is not a thumbnail.
 MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+#: Previews are scaled down to this, since a phone may wait seconds for a full one.
+THUMBNAIL_MAX_PIXELS = 480
+#: A reel takes the rendition nearest to this: about 2.5 MB per 10 seconds, and hard
+#: to tell from the original. Below about 1000 fine detail visibly smears.
+REEL_KBPS = 2000
+#: Looked-up details are reused this long, by everyone who asks for the same post.
+#: A lookup takes seconds, and too many of them get this address blocked.
+METADATA_KEPT_SECONDS = 900
+#: About 100 KB each. The oldest goes first.
+MAX_KEPT_METADATA = 500
+_kept_metadata: dict[tuple[str, str], tuple[float, dict]] = {}
+_kept_lock = threading.Lock()
 #: Per-socket read timeout, handed to yt-dlp and to every direct fetch. A
-#: stalled connection aborts after this; there is no cap on total elapsed time.
+#: stalled connection aborts after this.
 NETWORK_TIMEOUT_SECONDS = 30
+
+#: How much of a file is read for its size and length, and how long that may hold
+#: up the preview.
+PEEK_BYTES = 64 * 1024
+PEEK_TIMEOUT_SECONDS = 5
+
+#: The one server the relay asks, and how long a link to the relay works.
+RELAYED_HOST = "v1.pinimg.com"
+RELAY_LINK_SECONDS = 3600
 
 #: How many redirects a pin.it share link may take to reach a pin.
 MAX_SHORT_LINK_HOPS = 4
@@ -52,30 +93,66 @@ def _base_options() -> dict:
     }
 
 
+def _limited_downloader(options: dict, seconds: float):
+    """yt-dlp that gives up after `seconds`, and once its files pass MAX_DOWNLOAD_BYTES together."""
+    import yt_dlp
+
+    give_up_at = time.monotonic() + seconds
+    received: dict[str, int] = {}
+
+    def check_time() -> None:
+        if time.monotonic() > give_up_at:
+            raise ValidationError("That took too long, so it was stopped. Try again later.")
+
+    def check_progress(status: dict) -> None:
+        check_time()
+        received[str(status.get("filename"))] = int(status.get("downloaded_bytes") or 0)
+        if max(sum(received.values()), int(status.get("total_bytes") or 0)) > MAX_DOWNLOAD_BYTES:
+            raise ValidationError(
+                f"That download is over the {MAX_DOWNLOAD_BYTES // 1024**3} GB limit, so it was stopped."
+            )
+
+    downloader = yt_dlp.YoutubeDL(options | {"progress_hooks": [check_progress]})
+    open_address = downloader.urlopen
+
+    def open_in_time(request):
+        check_time()
+        return open_address(request)
+
+    downloader.urlopen = open_in_time
+    return downloader
+
+
+def _save_jpeg(image: Image.Image, output: Path | io.BytesIO, quality: int) -> None:
+    """Save as JPEG. Transparent areas of a PNG or WebP go white, not black."""
+    rgba = image.convert("RGBA")
+    flattened = Image.new("RGB", rgba.size, "white")
+    flattened.paste(rgba, mask=rgba.getchannel("A"))
+    flattened.save(output, "JPEG", quality=quality)
+
+
 def _fetch_thumbnail(url: str | None) -> str | None:
-    """Fetch the preview image and return it as a data URI.
+    """Fetch the preview image and return it, scaled down, as a data URI.
 
     Inlined rather than handed over as a link so the browser never contacts
     the platform itself: the network call stays on the server, where it is logged.
     """
-    if not url:
+    if not _on_hosts(url or "", IMAGE_CDN_SUFFIXES + PINTEREST_IMAGE_CDN_SUFFIXES):
         return None
     try:
-        import urllib.request
-
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(  # noqa: S310 - host comes from yt-dlp, not the caller
-            request, timeout=NETWORK_TIMEOUT_SECONDS
-        ) as response:
+        with _open_checked(request, timeout=NETWORK_TIMEOUT_SECONDS) as response:
             payload = response.read(MAX_THUMBNAIL_BYTES + 1)
-            content_type = response.headers.get_content_type() or "image/jpeg"
+        if len(payload) > MAX_THUMBNAIL_BYTES:
+            return None
+        preview = io.BytesIO()
+        with Image.open(io.BytesIO(payload)) as image:
+            image.thumbnail((THUMBNAIL_MAX_PIXELS, THUMBNAIL_MAX_PIXELS))
+            _save_jpeg(image, preview, quality=75)
     except Exception:
         logger.info("Thumbnail fetch failed", extra={"event": "social.thumbnail_failed"})
         return None
-
-    if len(payload) > MAX_THUMBNAIL_BYTES or not content_type.startswith("image/"):
-        return None
-    return f"data:{content_type};base64,{base64.b64encode(payload).decode('ascii')}"
+    return f"data:image/jpeg;base64,{base64.b64encode(preview.getvalue()).decode('ascii')}"
 
 
 def _safe_name(title: str, fallback: str) -> str:
@@ -137,8 +214,8 @@ class MediaInfo:
     uploader: str
     #: Seconds. 0 when the metadata carried none.
     duration: int
-    #: The preview image as a data URI, so the browser makes no request of its
-    #: own to the platform. None when the thumbnail could not be fetched.
+    #: The preview image as a data URI, or its address on Instagram's servers when
+    #: there are `direct_urls`. None when the thumbnail could not be fetched.
     thumbnail: str | None
     #: Height of the best rendition on offer. 0 when the platform reported none.
     height: int
@@ -146,6 +223,11 @@ class MediaInfo:
     kind: str = "video"
     #: Width of the best rendition or of the photo. 0 when unknown.
     width: int = 0
+    #: The finished file on Instagram's servers or the Pinterest relay, for the
+    #: browser to fetch itself.
+    direct_urls: list[str] = field(default_factory=list)
+    #: None when the platform does not say.
+    size_bytes: int | None = None
 
 
 def _host_allowed(platform: Platform, host: str) -> bool:
@@ -227,6 +309,8 @@ def _options(platform: Platform) -> dict:
 
 def _friendly_error(platform: Platform, exc: Exception) -> ValidationError:
     """Translate yt-dlp's failures into something a person can act on."""
+    if isinstance(exc, ValidationError):
+        return ValidationError(str(exc))
     text = str(exc).lower()
     if "no suitable extractor" in text or "unsupported url" in text:
         if platform is INSTAGRAM:
@@ -247,22 +331,62 @@ def _friendly_error(platform: Platform, exc: Exception) -> ValidationError:
     return ValidationError(f"The video could not be read from {platform.label}.")
 
 
+def _post_key(tool: str, target: str) -> tuple[str, str]:
+    """One key per post. Share links to it differ only in the query, which tells who shared it."""
+    parsed = urlparse(target)
+    return tool, f"{parsed.hostname}{parsed.path.rstrip('/')}"
+
+
+def _kept(key: tuple[str, str]) -> dict | None:
+    read_at, info = _kept_metadata.get(key, (0.0, None))
+    return info if time.monotonic() - read_at < METADATA_KEPT_SECONDS else None
+
+
+def _keep(key: tuple[str, str], info: dict) -> None:
+    """Keep what was read, unless a slide came back empty: the next try may get all of it."""
+    slides = info.get("entries") or [info]
+    if not all(slide and (slide.get("formats") or _largest_image(slide)) for slide in slides):
+        return
+    with _kept_lock:
+        _kept_metadata.pop(key, None)
+        while len(_kept_metadata) >= MAX_KEPT_METADATA:
+            del _kept_metadata[next(iter(_kept_metadata))]
+        _kept_metadata[key] = (time.monotonic(), info)
+
+
+def _forget(key: tuple[str, str]) -> None:
+    """Drop a post whose media addresses may have expired, so the next try reads them again."""
+    with _kept_lock:
+        _kept_metadata.pop(key, None)
+
+
+@contextmanager
+def _forget_on_failure(key: tuple[str, str]) -> Iterator[None]:
+    try:
+        yield
+    except Exception:
+        _forget(key)
+        raise
+
+
 def _read_metadata(platform: Platform, url: str) -> dict:
-    """Read a post's metadata without downloading anything.
+    """Read a post's metadata without downloading anything, or reuse a recent read.
 
     A Pinterest photo pin has no formats; `ignore_no_formats_error` keeps its
     metadata, image URLs included, instead of failing the lookup.
     """
-    import yt_dlp
-
     target = validate_url(platform, url)
+    key = _post_key(platform.key, target)
+    if (info := _kept(key)) is not None:
+        return info
+
     options = _options(platform) | {"skip_download": True}
     if platform is PINTEREST:
         options["ignore_no_formats_error"] = True
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            return ydl.extract_info(target, download=False)
+        with _limited_downloader(options, LOOKUP_SECONDS) as ydl:
+            info = ydl.extract_info(target, download=False)
     except Exception as exc:
         logger.warning(
             "Social video metadata lookup failed",
@@ -274,14 +398,110 @@ def _read_metadata(platform: Platform, url: str) -> dict:
         )
         raise _friendly_error(platform, exc) from exc
 
+    _keep(key, info)
+    return info
 
-def probe(platform: Platform, url: str) -> MediaInfo:
-    """Read a post's details: its best video, or for a Pinterest photo pin, the photo."""
-    info = _read_metadata(platform, url)
 
-    if info.get("_type") == "playlist":
-        entries = [entry for entry in info.get("entries") or [] if entry]
-        info = entries[0] if entries else {}
+def _first_entry(info: dict) -> dict:
+    """The post itself, or the first slide of a carousel."""
+    if info.get("_type") != "playlist":
+        return info
+    return next((entry for entry in info.get("entries") or [] if entry), {})
+
+
+def _on_hosts(url: str, suffixes: tuple[str, ...]) -> bool:
+    parsed = urlparse(url)
+    return parsed.scheme == "https" and (parsed.hostname or "").lower().endswith(suffixes)
+
+
+def _finished_video(info: dict, suffixes: tuple[str, ...]) -> str | None:
+    """The best file with picture and sound in one. DASH renditions hold only one, HLS is a playlist."""
+    return next(
+        (
+            entry["url"]
+            for entry in reversed(info.get("formats") or [])
+            if not str(entry.get("format_id")).startswith("dash-")
+            and not str(entry.get("protocol")).startswith("m3u8")
+            and _on_hosts(entry.get("url") or "", suffixes)
+        ),
+        None,
+    )
+
+
+def _relay_link(url: str) -> str | None:
+    """A signed link to a Pinterest video through the relay, or None when it cannot go there."""
+    base, secret = settings.pinterest_relay_url, settings.pinterest_relay_secret
+    parsed = urlparse(url)
+    if not base or not secret or parsed.hostname != RELAYED_HOST:
+        return None
+    expires = int(time.time()) + RELAY_LINK_SECONDS
+    signature = hmac.digest(
+        secret.get_secret_value().strip().encode(), f"{parsed.path}:{expires}".encode(), "sha256"
+    ).hex()
+    return f"{base.rstrip('/')}{parsed.path}?expires={expires}&signature={signature}"
+
+
+def _video_seconds(start: bytes) -> int:
+    """An MP4's length from its movie header, or 0 when these first bytes do not hold it."""
+    at = start.find(b"mvhd")
+    if at < 0:
+        return 0
+    # After the name: version and flags, two dates, then the timescale and the length.
+    layout, skip = (">IQ", 24) if start[at + 4 : at + 5] == b"\x01" else (">II", 16)
+    try:
+        timescale, length = struct.unpack_from(layout, start, at + skip)
+    except struct.error:
+        return 0
+    return round(length / timescale) if timescale else 0
+
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_details) -> None:
+        return None
+
+
+#: Opens an address whose host was checked. A redirect is an error, since it could
+#: lead to any other host.
+_open_checked = urllib.request.build_opener(_RefuseRedirects).open
+
+
+def _peek(url: str) -> tuple[int, int]:
+    """A file's size and, for a video, its length in seconds. 0 for what is unknown."""
+    headers = {"User-Agent": "Mozilla/5.0", "Range": f"bytes=0-{PEEK_BYTES - 1}"}
+    try:
+        with _open_checked(
+            urllib.request.Request(url, headers=headers), timeout=PEEK_TIMEOUT_SECONDS
+        ) as response:
+            whole = (response.headers.get("Content-Range") or "").rpartition("/")[2]
+            size = int(whole or response.headers.get("Content-Length") or 0)
+            return size, _video_seconds(response.read(PEEK_BYTES))
+    except (OSError, ValueError, http.client.HTTPException):
+        return 0, 0
+
+
+def _size_and_length(urls: list[str]) -> tuple[int | None, int]:
+    """The combined size of the files, None unless every one is known, and a single video's length."""
+    if not urls:
+        return None, 0
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        facts = list(pool.map(_peek, urls))
+    sizes = [size for size, _ in facts]
+    return sum(sizes) if all(sizes) else None, facts[0][1] if len(facts) == 1 else 0
+
+
+def _preview(url: str | None, direct_urls: list[str]) -> str | None:
+    """The preview's own address where the browser contacts Instagram anyway, else inlined."""
+    if direct_urls and _on_hosts(url or "", IMAGE_CDN_SUFFIXES):
+        return url
+    return _fetch_thumbnail(url)
+
+
+def probe(platform: Platform, url: str, *, for_preview: bool = True) -> MediaInfo:
+    """Read a post's details: its best video, or for a Pinterest photo pin, the photo.
+
+    A download passes `for_preview=False` to skip the picture and the size, which take more requests.
+    """
+    info = _first_entry(_read_metadata(platform, url))
 
     formats = info.get("formats") or ([info] if info.get("url") else [])
     video_formats = [
@@ -297,18 +517,36 @@ def probe(platform: Platform, url: str) -> MediaInfo:
             title=str(info.get("title") or info.get("description") or "pinterest-photo")[:200],
             uploader=str(info.get("uploader") or info.get("channel") or ""),
             duration=0,
-            thumbnail=_fetch_thumbnail(image["url"]),
+            thumbnail=_fetch_thumbnail(image["url"] if for_preview else None),
             height=int(image.get("height") or 0),
             kind="image",
             width=int(image.get("width") or 0),
+            size_bytes=(
+                _size_and_length([image["url"]])[0]
+                if for_preview and _on_hosts(image["url"], PINTEREST_IMAGE_CDN_SUFFIXES)
+                else None
+            ),
         )
 
+    suffixes = IMAGE_CDN_SUFFIXES if platform is INSTAGRAM else PINTEREST_IMAGE_CDN_SUFFIXES
+    finished = _finished_video(info, suffixes)
+    heights = {entry.get("url"): int(entry.get("height") or 0) for entry in video_formats}
+    best_height = max(heights.values())
+    if platform is INSTAGRAM:
+        direct = finished
+    else:
+        # A pin with a sharper HLS version is left to `download`, which can join it.
+        direct = _relay_link(finished) if finished and heights.get(finished, 0) >= best_height else None
+    direct_urls = [direct] if direct else []
+    size_bytes, seconds = _size_and_length([finished] if finished and for_preview else [])
     return MediaInfo(
         title=str(info.get("title") or info.get("description") or platform.fallback_title)[:200],
         uploader=str(info.get("uploader") or info.get("channel") or ""),
-        duration=int(info.get("duration") or 0),
-        thumbnail=_fetch_thumbnail(info.get("thumbnail")),
-        height=max((int(entry.get("height") or 0) for entry in video_formats), default=0),
+        duration=int(info.get("duration") or 0) or seconds,
+        thumbnail=_preview(info.get("thumbnail") if for_preview else None, direct_urls),
+        direct_urls=direct_urls,
+        size_bytes=size_bytes,
+        height=best_height,
         width=max((int(entry.get("width") or 0) for entry in video_formats), default=0),
     )
 
@@ -319,25 +557,25 @@ def safe_title(platform: Platform, title: str) -> str:
 
 
 def download(platform: Platform, url: str, target_dir: Path) -> Path:
-    """Fetch the best rendition of `url` into `target_dir` and return the file."""
-    import yt_dlp
-
+    """Fetch the best rendition of `url`, or a smaller one of a reel, and return the file."""
     target = validate_url(platform, url)
+    info = _first_entry(_read_metadata(platform, target))
     options = _options(platform) | {
         "format": "bestvideo*+bestaudio/best",
         "merge_output_format": "mp4",
         "outtmpl": str(target_dir / "download.%(ext)s"),
-        "noplaylist": True,
-        "playlist_items": "1",
-        "max_filesize": MAX_DOWNLOAD_BYTES,
         "retries": 2,
         "fragment_retries": 2,
     }
+    if platform is INSTAGRAM:
+        options["format_sort"] = [f"vbr~{REEL_KBPS}"]
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            ydl.download([target])
+        with _limited_downloader(options, DOWNLOAD_SECONDS) as ydl:
+            # A copy, because yt-dlp writes its choices into what it is given.
+            ydl.process_ie_result(ydl.sanitize_info(info), download=True)
     except Exception as exc:
+        _forget(_post_key(platform.key, target))
         logger.warning(
             "Social video download failed",
             extra={
@@ -354,9 +592,9 @@ def download(platform: Platform, url: str, target_dir: Path) -> Path:
     return produced[0]
 
 
-#: Instagram serves post photos from its own CDN. A photo URL comes from
+#: Instagram serves photos and videos from its own CDN. A media URL comes from
 #: yt-dlp's metadata, never from the caller, but is still checked against these
-#: suffixes before it is fetched.
+#: suffixes before it is fetched or passed on.
 IMAGE_CDN_SUFFIXES = (".fbcdn.net", ".cdninstagram.com")
 #: Pinterest serves pin photos from i.pinimg.com, checked the same way.
 PINTEREST_IMAGE_CDN_SUFFIXES = (".pinimg.com",)
@@ -378,6 +616,11 @@ class PostInfo:
     uploader: str
     thumbnail: str | None
     items: list[PostItem]
+    #: Every slide's file on Instagram's servers, or empty when one has none.
+    direct_urls: list[str] = field(default_factory=list)
+    size_bytes: int | None = None
+    #: Seconds, for a post that is one video. 0 otherwise.
+    duration: int = 0
 
 
 def _largest_image(entry: dict) -> dict | None:
@@ -429,16 +672,17 @@ def _skip_photo_slides(info: dict, *, incomplete: bool = False) -> str | None:
 
 
 def _extract_post(url: str, target_dir: Path | None) -> dict:
-    """Read a post, or download its videos when `target_dir` is given.
+    """Read a post, or reuse a recent read, or download its videos when `target_dir` is given.
 
     Photo slides have no formats. Reading, `ignore_no_formats_error` keeps them
     in the metadata with their image URLs. Downloading, yt-dlp forces that
     error regardless, so photo slides are filtered out before it reaches them;
     `download_post` only downloads at all when the post has a video.
     """
-    import yt_dlp
-
     target = validate_url(INSTAGRAM, url)
+    key = _post_key("instagram-post", target)
+    if target_dir is None and (info := _kept(key)) is not None:
+        return info
     options = _options(INSTAGRAM) | {"ignore_no_formats_error": True}
     if target_dir is None:
         options |= {"skip_download": True}
@@ -448,15 +692,17 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
             "merge_output_format": "mp4",
             "outtmpl": str(target_dir / "item-%(playlist_index|1)s.%(ext)s"),
             "match_filter": _skip_photo_slides,
-            "max_filesize": MAX_DOWNLOAD_BYTES,
             "retries": 2,
             "fragment_retries": 2,
         }
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            return ydl.extract_info(target, download=target_dir is not None)
+        with _limited_downloader(
+            options, LOOKUP_SECONDS if target_dir is None else DOWNLOAD_SECONDS
+        ) as ydl:
+            info = ydl.extract_info(target, download=target_dir is not None)
     except Exception as exc:
+        _forget(key)
         logger.warning(
             "Instagram post lookup failed",
             extra={
@@ -467,16 +713,34 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
         )
         raise _friendly_error(INSTAGRAM, exc) from exc
 
+    if target_dir is None:
+        _keep(key, info)
+    return info
+
 
 def _first_line(caption: str | None) -> str:
     """A caption's first line, which is what a person would call the post."""
     return next((line.strip() for line in (caption or "").splitlines() if line.strip()), "")[:120]
 
 
-def probe_post(url: str) -> PostInfo:
-    """Read a post's details and list the photos and videos in it."""
+def _slide_url(entry: dict, item: PostItem) -> str | None:
+    """A slide's own file. Photos that are not JPEG are left to `download_post`, which converts them."""
+    if item.kind == "video":
+        return _finished_video(entry, IMAGE_CDN_SUFFIXES)
+    url = _largest_image(entry)["url"]
+    parsed = urlparse(url)
+    # "dst-webp" in the query makes the server send WebP under a .jpg name.
+    is_jpeg = parsed.path.lower().endswith((".jpg", ".jpeg")) and (
+        "dst-" not in parsed.query or "dst-jpg" in parsed.query
+    )
+    return url if is_jpeg and _on_hosts(url, IMAGE_CDN_SUFFIXES) else None
+
+
+def probe_post(url: str, *, for_preview: bool = True) -> PostInfo:
+    """Read a post's details and list the photos and videos in it. `for_preview` as in `probe`."""
     info = _extract_post(url, None)
-    items = [item for _, _, item in _post_items(info)]
+    slides = _post_items(info)
+    items = [item for _, _, item in slides]
     if not items:
         raise ValidationError("That Instagram post has no photos or videos to save.")
 
@@ -484,28 +748,28 @@ def probe_post(url: str) -> PostInfo:
         (_largest_image(entry) for entry in info.get("entries") or [] if entry and _largest_image(entry)),
         None,
     )
+    direct_urls = [_slide_url(entry, item) for _, entry, item in slides]
+    if not all(direct_urls):
+        direct_urls = []
+    size_bytes, seconds = _size_and_length(direct_urls if for_preview else [])
     return PostInfo(
         title=_first_line(info.get("description")) or str(info.get("title") or INSTAGRAM.fallback_title),
         uploader=str(info.get("channel") or info.get("uploader") or ""),
-        thumbnail=_fetch_thumbnail(cover["url"] if cover else None),
+        thumbnail=_preview(cover["url"] if cover and for_preview else None, direct_urls),
         items=items,
+        direct_urls=direct_urls,
+        size_bytes=size_bytes,
+        duration=seconds,
     )
 
 
 def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) -> Path:
     """Fetch one photo from the platform's image CDN and save it as a JPEG."""
-    import io
-    import urllib.request
-
-    from PIL import Image, UnidentifiedImageError
-
     if platform is PINTEREST:
         suffixes, referer = PINTEREST_IMAGE_CDN_SUFFIXES, "https://www.pinterest.com/"
     else:
         suffixes, referer = IMAGE_CDN_SUFFIXES, "https://www.instagram.com/"
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not host.endswith(suffixes):
+    if not _on_hosts(url, suffixes):
         raise ValidationError(
             f"{platform.label} pointed a photo at an unexpected host. Nothing was saved."
         )
@@ -514,9 +778,7 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
         url, headers={"User-Agent": "Mozilla/5.0", "Referer": referer}
     )
     try:
-        with urllib.request.urlopen(  # noqa: S310 - host checked against the CDN allowlist above
-            request, timeout=NETWORK_TIMEOUT_SECONDS
-        ) as response:
+        with _open_checked(request, timeout=NETWORK_TIMEOUT_SECONDS) as response:
             payload = response.read(MAX_IMAGE_BYTES + 1)
     except OSError as exc:
         raise ValidationError("A photo in that post could not be fetched.") from exc
@@ -528,11 +790,7 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
             if image.format == "JPEG":
                 output_path.write_bytes(payload)
             else:
-                # Transparent areas of a PNG or WebP go white, not black.
-                rgba = image.convert("RGBA")
-                flattened = Image.new("RGB", rgba.size, "white")
-                flattened.paste(rgba, mask=rgba.getchannel("A"))
-                flattened.save(output_path, "JPEG", quality=95)
+                _save_jpeg(image, output_path, quality=95)
     except (UnidentifiedImageError, OSError) as exc:
         raise ValidationError("A photo in that post is not a readable image.") from exc
     return output_path
@@ -540,6 +798,11 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
 
 def download_post(url: str, target_dir: Path) -> list[Path]:
     """Save every photo and video in a post, in slide order, and return the files."""
+    with _forget_on_failure(_post_key("instagram-post", validate_url(INSTAGRAM, url))):
+        return _save_slides(url, target_dir)
+
+
+def _save_slides(url: str, target_dir: Path) -> list[Path]:
     items = _post_items(_extract_post(url, None))
     if any(item.kind == "video" for _, _, item in items):
         _extract_post(url, target_dir)
@@ -560,8 +823,9 @@ def download_post(url: str, target_dir: Path) -> list[Path]:
 
 def download_image(platform: Platform, url: str, output_path: Path) -> Path:
     """Save a Pinterest photo pin's full-size original as a JPEG at `output_path`."""
-    info = _read_metadata(platform, url)
-    image = _largest_image(info)
+    target = validate_url(platform, url)
+    image = _largest_image(_read_metadata(platform, target))
     if image is None:
         raise ValidationError(f"That {platform.label} pin has no photo to save.")
-    return _fetch_image(image["url"], output_path, platform)
+    with _forget_on_failure(_post_key(platform.key, target)):
+        return _fetch_image(image["url"], output_path, platform)

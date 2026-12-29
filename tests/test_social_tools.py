@@ -11,6 +11,8 @@ import yt_dlp
 from helpers import error_text, image_size, output_of, video_size, zip_names
 from PIL import Image
 
+from yogan_toolz_mcp.core.services import social_video_service
+
 pytestmark = pytest.mark.anyio
 
 
@@ -35,6 +37,9 @@ class FakeYoutubeDL:
     def __exit__(self, *exc_info: object) -> None:
         return None
 
+    def urlopen(self, request: object) -> None:
+        raise AssertionError("The fake never opens an address.")
+
     def _write(self, playlist_index: int) -> None:
         template = self.options["outtmpl"].replace("%(playlist_index|1)s", str(playlist_index))
         assert FakeYoutubeDL.sample_video is not None
@@ -48,10 +53,13 @@ class FakeYoutubeDL:
                     self._write(index)
         return self.metadata
 
-    def download(self, urls: list[str]) -> int:
-        FakeYoutubeDL.requested_urls.extend(urls)
+    def sanitize_info(self, info: dict[str, Any]) -> dict[str, Any]:
+        return info
+
+    def process_ie_result(self, info: dict[str, Any], download: bool) -> dict[str, Any]:
+        assert download
         self._write(1)
-        return 0
+        return info
 
 
 class FakeResponse(io.BytesIO):
@@ -70,6 +78,7 @@ def fake_ytdlp(monkeypatch: pytest.MonkeyPatch, sample_files: dict[str, Path]) -
     FakeYoutubeDL.sample_video = sample_files["video"]
     FakeYoutubeDL.requested_urls = []
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYoutubeDL)
+    monkeypatch.setattr(social_video_service, "_kept_metadata", {})
     return FakeYoutubeDL
 
 
@@ -84,7 +93,7 @@ def fake_photo_fetch(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         Image.new("RGB", (90, 60), "orange").save(buffer, "JPEG")
         return FakeResponse(buffer.getvalue())
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(social_video_service, "_open_checked", fake_urlopen)
     return fetched
 
 
