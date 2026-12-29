@@ -15,6 +15,10 @@ from yogan_toolz_mcp.tools.common import OutputPath, downloads_folder
 
 registry = ToolRegistry(category="Social")
 
+# The website saves the rendition closest to a modest bitrate, as its server is on a slow line. Aiming
+# far above every rendition picks the best one here.
+social_video_service.REEL_KBPS = 1_000_000
+
 NETWORK_NOTE = (
     "USES THE NETWORK: this tool connects to the internet through yt-dlp. It is the only kind of "
     "YOGAN-Toolz tool that does; every other tool is fully offline. Only public posts work, no "
@@ -28,7 +32,7 @@ PostUrl = Annotated[str, Field(min_length=1, max_length=2048, description="Link 
 def _download_single(platform_key: str, url: str, output_path: str | None) -> ToolResult:
     """Read the post's metadata to name the file, then download it, as the website does."""
     platform = social_video_service.PLATFORMS[platform_key]
-    info = social_video_service.probe(platform, url)
+    info = social_video_service.probe(platform, url, for_preview=False)
     suffix = ".jpg" if info.kind == "image" else ".mp4"
     return run_processor(
         social_video_download_processor,
@@ -80,7 +84,7 @@ def download_instagram_reel(url: PostUrl, output_path: OutputPath = None) -> Too
 )
 def download_instagram_post(url: PostUrl, output_path: OutputPath = None) -> ToolResult:
     """Download an Instagram post's photos and videos."""
-    info = social_video_service.probe_post(url)
+    info = social_video_service.probe_post(url, for_preview=False)
     stem = social_video_service.safe_title(social_video_service.INSTAGRAM, info.title)
     suffix = ".zip" if len(info.items) > 1 else ".mp4" if info.items[0].kind == "video" else ".jpg"
     return run_processor(

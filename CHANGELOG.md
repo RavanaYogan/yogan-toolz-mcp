@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-29
 
 ### Changed
 - **Behaviour change: the tools no longer reach every file by default.** When
@@ -23,6 +23,12 @@ All notable changes to this project are documented here. The format follows
 - **Behaviour change: `folder_to_zip` and `files_to_zip` refuse more than 2 GB of files or more than
   20,000 files**, before anything is written. To change the size limit, set
   `YOGAN_TOOLZ_MCP_MAX_ZIP_MB` to a whole number of MB. The number of files is fixed.
+- **Behaviour change: `pdf_to_image` refuses pages over 80 megapixels**, and runs over 2,000 megapixels,
+  before anything is rendered. Such pages could use up the computer's memory.
+- `merge_videos` joins clips of the same format without re-encoding them, so no quality is lost. Clips that
+  differ are fitted to the largest clip instead of the first one.
+- The downloaders stop at 1 GB (it was 8 GB) and after 5 minutes, and no longer follow a redirect away from
+  the platform's own servers.
 
 ### Fixed
 - A file whose name ffmpeg takes as a pattern, such as `frame%d.png`, is now read itself. Before, ffmpeg
@@ -78,6 +84,7 @@ All notable changes to this project are documented here. The format follows
 - `openWorldHint` on the three downloaders, the only tools that use the network.
 - `scripts/sync_core.py` to re-copy the YOGAN-Toolz processors and services.
 
+[0.2.0]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.2.0
 [0.1.4]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.4
 [0.1.3]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.3
 [0.1.2]: https://github.com/RavanaYogan/yogan-toolz-mcp/releases/tag/v0.1.2

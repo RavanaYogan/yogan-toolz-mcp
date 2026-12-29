@@ -18,6 +18,13 @@ from pypdf.errors import PdfReadError
 logger = logging.getLogger(__name__)
 
 PDF_SIGNATURE = b"%PDF-"
+#: How ffmpeg recognises a playlist, in lower case: HLS and ffconcat by their first words,
+#: IMF and DASH by words anywhere at the start.
+PLAYLIST_STARTS = (b"#extm3u", b"ffconcat version")
+IMF_PLAYLIST = b"<compositionplaylist"
+DASH_PROFILES = (b"dash:profile", b"3gpp:pss:profile:dash1")
+#: ffmpeg looks no further than this to recognise a format.
+PROBE_BYTES = 1024 * 1024
 #: Decoding a long recording to a null sink still takes a few seconds.
 AUDIO_DECODE_TIMEOUT_SECONDS = 60
 SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "TIFF", "BMP"}
@@ -41,6 +48,17 @@ class PDFInfo:
 @dataclass(frozen=True)
 class ArchiveInfo:
     file_count: int
+
+
+@dataclass(frozen=True)
+class ZipInfo:
+    #: Files in the archive, folders not counted.
+    entry_count: int
+
+
+@dataclass(frozen=True)
+class PresentationInfo:
+    slide_count: int
 
 
 @dataclass(frozen=True)
@@ -104,6 +122,29 @@ def _decoded_audio_duration(path: Path) -> float | None:
     return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
 
+def _id3_tag_bytes(header: bytes) -> int:
+    """The size of the ID3v2 tag that begins with `header`, or 0. Older ffmpeg versions look behind it."""
+    if len(header) < 10 or not header.startswith(b"ID3"):
+        return 0
+    size = 0
+    for byte in header[6:10]:
+        size = size << 7 | byte & 0x7F
+    has_footer = header[5] & 0x10
+    return 10 + size + (10 if has_footer else 0)
+
+
+def _refuse_playlist(path: Path) -> None:
+    """A playlist holds no media: ffmpeg would open whatever files on this server it names."""
+    with path.open("rb") as handle:
+        start = handle.read(PROBE_BYTES)
+        handle.seek(_id3_tag_bytes(start[:10]))
+        first_words = handle.read(32).lower()
+    start = start.lower()
+    is_dash = b"<mpd" in start and any(profile in start for profile in DASH_PROFILES)
+    if first_words.startswith(PLAYLIST_STARTS) or IMF_PLAYLIST in start or is_dash:
+        raise ValidationError("That is a playlist, not a recording. Upload the file it plays.")
+
+
 class ValidationService:
     def has_pdf_signature(self, path: Path) -> bool:
         with path.open("rb") as handle:
@@ -136,6 +177,19 @@ class ValidationService:
             return PDFInfo(page_count=len(reader.pages), encrypted=reader.is_encrypted)
         except (PdfReadError, ValueError) as exc:
             raise ValidationError("PDF structure is unreadable.") from exc
+
+    def inspect_zip(self, path: Path) -> ZipInfo:
+        """Validate an uploaded ZIP opens and holds at least one file."""
+        if not path.is_file() or path.stat().st_size == 0:
+            raise ValidationError("File is empty or missing.")
+        try:
+            with zipfile.ZipFile(path) as archive:
+                entry_count = sum(1 for info in archive.infolist() if not info.is_dir())
+        except (zipfile.BadZipFile, OSError, ValueError) as exc:
+            raise ValidationError("File is not a readable ZIP archive.") from exc
+        if entry_count == 0:
+            raise ValidationError("The ZIP archive is empty.")
+        return ZipInfo(entry_count=entry_count)
 
     def inspect_image(self, path: Path) -> ImageInfo:
         """Validate an uploaded image and return its dimensions and format."""
@@ -171,6 +225,7 @@ class ValidationService:
 
         if not path.is_file() or path.stat().st_size == 0:
             raise ValidationError("File is empty or missing.")
+        _refuse_playlist(path)
 
         reader = None
         try:
@@ -203,6 +258,7 @@ class ValidationService:
         """
         if not path.is_file() or path.stat().st_size == 0:
             raise ValidationError("File is empty or missing.")
+        _refuse_playlist(path)
         duration = _decoded_audio_duration(path)
         if duration is None:
             raise ValidationError(
@@ -301,6 +357,34 @@ class ValidationService:
                     f"Archive has {file_count} files, expected {expected_files}."
                 )
             return ArchiveInfo(file_count=file_count)
+        except OutputValidationError:
+            path.unlink(missing_ok=True)
+            raise
+
+    def validate_presentation_output(
+        self, path: Path, expected_slides: int | None = None
+    ) -> PresentationInfo:
+        """Verify a produced PowerPoint file opens and has the slides it should.
+
+        Mirrors validate_output: deletes the file on failure.
+        """
+        from pptx import Presentation
+        from pptx.exc import PackageNotFoundError
+
+        try:
+            if not path.is_file() or path.stat().st_size == 0:
+                raise OutputValidationError("Output presentation was not created.")
+            try:
+                slide_count = len(Presentation(str(path)).slides)
+            except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError) as exc:
+                raise OutputValidationError("Output presentation is not readable.") from exc
+            if slide_count == 0:
+                raise OutputValidationError("Output presentation has no slides.")
+            if expected_slides is not None and slide_count != expected_slides:
+                raise OutputValidationError(
+                    f"Presentation has {slide_count} slides, expected {expected_slides}."
+                )
+            return PresentationInfo(slide_count=slide_count)
         except OutputValidationError:
             path.unlink(missing_ok=True)
             raise
