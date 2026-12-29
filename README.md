@@ -226,8 +226,11 @@ Audio inputs can be MP3, WAV, M4A, AAC, FLAC, OGG or any video with sound.
 
 | Tool | What it does | Default output |
 | --- | --- | --- |
-| `folder_to_zip` | Zip a folder with its subfolders | `{folder}.zip` |
+| `folder_to_zip` | Zip a folder with its subfolders and hidden files | `{folder}.zip` |
 | `files_to_zip` | Zip a list of files | `{name}.zip` or `files.zip` |
+
+Both refuse more than 2 GB of files or more than 20,000 files, before anything is written. See
+[ZIP size limit](#zip-size-limit) to change the size.
 
 ### Social downloaders (3, use the network)
 
@@ -252,11 +255,34 @@ Logs go to stderr only, and file names in them are reduced to a short digest. Er
 tracebacks, which can contain file paths, are kept out of the log and sent only to the client.
 `--log-level DEBUG` adds them back for troubleshooting.
 
-## Restrict file access (allowlist)
+## Folder and size limits
 
-By default the server can read and write any file your user account can, which is what you want for
-a personal assistant. To limit it, set `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` to one or more folders,
-separated by `:` on macOS and Linux or `;` on Windows:
+The server runs with your own rights. These limits stop an assistant that was tricked by a document
+from reaching the keys and app settings in your home folder's hidden folders, or from filling your
+disk with one huge ZIP. The rest of your home folder stays readable unless you set a narrower list.
+
+### Restrict file access (allowlist)
+
+By default the tools can read and write only in:
+
+- your **home folder**, except entries directly in it whose name starts with a dot (`~/.ssh`,
+  `~/.config`, `~/.aws` and so on), `~/Library` on macOS and `~/AppData` on Windows. Hidden files
+  deeper down, such as `~/project/.git`, are allowed.
+- the **system temp folder**: `$TMPDIR` if your client passes it on to the server, otherwise `/tmp`
+  (on Windows, `%TEMP%`).
+
+Anything else is refused with an error that says what is allowed. Symlinks are followed first, so
+`~/Videos` pointing to another drive is refused too, and so are cloud folders kept in `~/Library`
+(iCloud Drive, for example). A path that goes through a hidden entry of your home folder is refused
+even when that entry is a symlink to a visible folder, such as `~/.aws` linked to `~/dotfiles/aws`.
+The visible folder itself stays allowed, so set a narrower list if you keep keys there. A link into the
+temp folder is allowed.
+
+`folder_to_zip` leaves out symlinks to files outside the allowed folders, such as `.venv/bin/python3`
+in a Python project, and says so in its result.
+
+To use refused folders, or to limit the server further, set `YOGAN_TOOLZ_MCP_ALLOWED_DIRS` to one or
+more folders, separated by `:` on macOS and Linux or `;` on Windows:
 
 ```json
 {
@@ -272,10 +298,26 @@ separated by `:` on macOS and Linux or `;` on Windows:
 }
 ```
 
-When it is set, every input and every output must resolve (after following symlinks) inside one of
-those folders, or the call is refused with a clear error. When it is unset or empty, there is no
-restriction. The downloaders save to `~/Downloads` by default, so include it, or pass an allowed
+When it is set, it replaces the default: every input and every output must resolve (after following
+symlinks) inside one of those folders, or the call is refused with a clear error. Everything in them
+is allowed, hidden folders included, so list the folders you work in rather than your whole home
+folder. The downloaders save to `~/Downloads` by default, so include it, or pass an allowed
 `output_path`.
+
+**To remove the limit**, set it to `/`, or on Windows to your drive roots, such as `C:\;D:\` (written
+`C:\\;D:\\` in JSON). The server can then read and write any file your user account can.
+
+### Playlists
+
+The video and audio tools refuse playlists, manifests and scripts (HLS `.m3u8`, DASH `.mpd`, ffconcat
+lists, AviSynth `.avs`), whatever the file is called and whichever folders are allowed. They make ffmpeg
+read the files they name, which could be anywhere. Pass the video or audio file itself.
+
+### ZIP size limit
+
+`folder_to_zip` and `files_to_zip` take at most 2 GB of files, measured before compression, and at most
+20,000 files per ZIP. Set `YOGAN_TOOLZ_MCP_MAX_ZIP_MB` to a whole number of MB to change the size, for
+example `"YOGAN_TOOLZ_MCP_MAX_ZIP_MB": "5000"` in the same `env` block. The number of files is fixed.
 
 ## Development and testing
 
